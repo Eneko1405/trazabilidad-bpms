@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 1.0 - Excel funcional y cámara QR</p></header>
+<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 1.1 - Excel funcional y cámara QR</p></header>
 <main><section class="card" id="instalacion" style="display:none"><h2>Instalar aplicación</h2><p class="hint">Para crear un icono en la pantalla de inicio, pulsa el botón de instalación o usa Chrome: ⋮ → Añadir a pantalla de inicio.</p><div class="buttons"><button class="green" id="instalarBtn" type="button">Instalar aplicación</button></div></section>
 <section class="card"><h2>1. Datos editables del Drive</h2><div class="grid"><div><label for="modelo">Modelo / referencia</label><input id="modelo" value="MV9057 - K" autocomplete="off"></div><div><label for="snDrive">Número de serie / construcción</label><input id="snDrive" placeholder="Escanear o introducir número de serie" autocomplete="off"></div></div><div class="status" id="estado">Los datos se guardan automáticamente en este navegador.</div></section>
 <section class="card"><h2>2. Flujo de escaneo / registro</h2><div class="scan"><div class="grid"><div><label for="cabina">Cabina</label><select id="cabina"><option>+02 AFE</option><option>+06 INVERTER</option></select></div><div><label for="posicion">Posición</label><select id="posicion"></select></div><div><label for="componente">Componente</label><select id="componente"></select></div><div><label for="serie">Número de serie</label><input id="serie" placeholder="Escanear o introducir serie" autocomplete="off"></div></div><div class="buttons"><button class="green" id="guardar">Guardar / actualizar</button><button class="secondary" id="limpiar">Limpiar campo</button></div><p class="hint">La mayoría de lectores de códigos funcionan como un teclado: coloca el cursor en el campo y escanea. Pulsa Enter para guardar.</p></div></section>
@@ -22,7 +22,7 @@
 </section>
 
 <section class="card"><h2>4. Revisión y corrección de datos</h2><div class="count" id="contador">0 registros con número de serie</div><div class="table-wrap"><table id="tabla"><thead><tr><th>Cabina</th><th>Posición</th><th>Componente</th><th>Número de serie editable</th></tr></thead><tbody></tbody></table></div><div class="legend"><span class="blue">Azul:</span> números de serie editables. <span class="redtext">Rojo:</span> nombres de componentes conservados según el diseño.</div></section>
-<section class="card"><h2>5. Generar archivo final</h2><div class="buttons"><button class="green" id="excel">Generar Excel (.xlsx)</button><button id="csv">Exportar CSV</button><button class="secondary" id="borrar">Borrar datos escaneados</button></div><p class="hint">Nombre generado: <strong>Modelo-NúmeroSerie.xlsx</strong>. Se usa la plantilla Excel adjunta, conservando sus hojas, colores, bordes y celdas combinadas.</p></section>
+<section class="card"><h2>5. Generar archivo final</h2><div class="buttons"><button class="green" id="excel">Generar Excel (.xlsx)</button><button id="csv">Exportar CSV</button><button id="exportarCopia">Exportar copia</button><button id="importarCopia">Importar copia</button><input id="archivoCopia" type="file" accept="application/json,.json" hidden><button class="secondary" id="borrar">Borrar datos escaneados</button></div><p class="hint">Nombre generado: <strong>Modelo-NúmeroSerie.xlsx</strong>. Se usa la plantilla Excel adjunta, conservando sus hojas, colores, bordes y celdas combinadas.</p></section>
 </main>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
@@ -91,6 +91,32 @@ function generarExcel(){
     const output=XLSX.write(wb,{bookType:'xlsx',type:'array',cellStyles:true});const blob=new Blob([output],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=nombreArchivo();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);setStatus('Excel generado: '+a.download,'ok');
   }catch(e){console.error(e);alert('No se pudo generar el Excel: '+(e.message||e));}
 }
+function exportarCopia(){
+  const copia={version:'1.1',fecha:new Date().toISOString(),modelo:modelo.value.trim(),snDrive:snDrive.value.trim(),datos};
+  const blob=new Blob([JSON.stringify(copia,null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download='trazabilidad_'+limpiarNombreArchivo(snDrive.value||'inspeccion')+'_'+fechaArchivo()+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  mostrarResultadoQR('Copia exportada correctamente: '+a.download,true);
+}
+function limpiarNombreArchivo(texto){return String(texto||'').trim().replace(/[\\/:*?"<>|]/g,'').replace(/\\s+/g,'_')||'inspeccion'}
+function fechaArchivo(){return new Date().toISOString().slice(0,10)}
+function importarCopia(){
+  $('archivoCopia').value='';
+  $('archivoCopia').click();
+}
+$('archivoCopia').addEventListener('change',async event=>{
+  const archivo=event.target.files&&event.target.files[0];if(!archivo)return;
+  try{
+    const texto=await archivo.text();const copia=JSON.parse(texto);
+    if(!copia || typeof copia!=='object' || !copia.datos || typeof copia.datos!=='object')throw new Error('El archivo no tiene el formato de una copia válida.');
+    if(!confirm('La importación sustituirá los datos actuales de esta inspección. ¿Continuar?'))return;
+    modelo.value=typeof copia.modelo==='string'?copia.modelo:'';
+    snDrive.value=typeof copia.snDrive==='string'?copia.snDrive:'';
+    datos=copia.datos;guardarLocal();render();
+    mostrarResultadoQR('Copia importada correctamente. Revisa los datos antes de generar el Excel.',true);
+  }catch(error){console.error(error);alert('No se pudo importar la copia: '+error.message)}
+});
 let qrScanner=null;
 let qrActivo=false;
 let qrProcesando=false;
