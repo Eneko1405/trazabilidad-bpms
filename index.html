@@ -10,14 +10,14 @@
 </style>
 </head>
 <body>
-<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 0.5 - Aplicación instalable y escaneo QR</p></header>
+<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 0.6 - Escaneo QR continuo</p></header>
 <main><section class="card" id="instalacion" style="display:none"><h2>Instalar aplicación</h2><p class="hint">Para crear un icono en la pantalla de inicio, pulsa el botón de instalación o usa Chrome: ⋮ → Añadir a pantalla de inicio.</p><div class="buttons"><button class="green" id="instalarBtn" type="button">Instalar aplicación</button></div></section>
 <section class="card"><h2>1. Datos editables del Drive</h2><div class="grid"><div><label for="modelo">Modelo / referencia</label><input id="modelo" value="MV9057 - K" autocomplete="off"></div><div><label for="snDrive">Número de serie / construcción</label><input id="snDrive" placeholder="Escanear o introducir número de serie" autocomplete="off"></div></div><div class="status" id="estado">Los datos se guardan automáticamente en este navegador.</div></section>
 <section class="card"><h2>2. Flujo de escaneo / registro</h2><div class="scan"><div class="grid"><div><label for="cabina">Cabina</label><select id="cabina"><option>+02 AFE</option><option>+06 INVERTER</option></select></div><div><label for="posicion">Posición</label><select id="posicion"></select></div><div><label for="componente">Componente</label><select id="componente"></select></div><div><label for="serie">Número de serie</label><input id="serie" placeholder="Escanear o introducir serie" autocomplete="off"></div></div><div class="buttons"><button class="green" id="guardar">Guardar / actualizar</button><button class="secondary" id="limpiar">Limpiar campo</button></div><p class="hint">La mayoría de lectores de códigos funcionan como un teclado: coloca el cursor en el campo y escanea. Pulsa Enter para guardar.</p></div></section>
 <section class="card"><h2>3. Escanear QR con la cámara del teléfono</h2>
 <p class="hint">Selecciona cabina, posición y componente arriba, pulsa el botón y apunta la cámara al QR de la tarjeta. El lector intentará extraer automáticamente el número de serie.</p>
 <div class="buttons"><button class="green" id="abrirScanner">Autorizar cámara y escanear QR</button><button class="secondary" id="cerrarScanner" hidden>Cerrar cámara</button></div>
-<div id="lectorQR" style="display:none;max-width:520px;margin-top:14px;min-height:260px"></div>
+<div id="lectorQR" style="display:none;max-width:520px;margin-top:14px;min-height:260px"></div><p class="hint">Después de guardar cada QR, se selecciona automáticamente el siguiente componente. Chrome recuerda el permiso de cámara tras autorizarlo la primera vez.</p>
 <div class="status" id="resultadoQR" style="display:none" role="status" aria-live="polite"></div>
 </section>
 
@@ -43,7 +43,30 @@ function llenarSelects(){posicion.replaceChildren();cabinas[cabina.value].pos.fo
 function cargar(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){modelo.value=d.modelo||modelo.value;snDrive.value=d.snDrive||'';datos=d.datos||{}}}catch(e){setStatus('No se pudieron recuperar los datos guardados.','err')}render()}
 function guardarLocal(){try{localStorage.setItem(KEY,JSON.stringify({modelo:modelo.value.trim(),snDrive:snDrive.value.trim(),datos}));setStatus('Datos guardados automáticamente a las '+new Date().toLocaleTimeString(),'ok')}catch(e){setStatus('No se pudieron guardar los datos localmente.','err')}}
 function render(){tbody.replaceChildren();let n=0;Object.keys(cabinas).forEach(c=>{let info=cabinas[c];let title=document.createElement('tr');let cell=document.createElement('td');cell.colSpan=4;cell.className='section-title';cell.textContent=c;title.appendChild(cell);tbody.appendChild(title);info.pos.forEach(p=>{componentes.forEach(k=>{let value=datos[id(c,p,k)]||'';if(value)n++;let tr=document.createElement('tr');[c,p,k].forEach((v,i)=>{let td=document.createElement('td');td.textContent=v;td.className=i===2?'redtext':'';tr.appendChild(td)});let td=document.createElement('td'),inp=document.createElement('input');inp.value=value;inp.dataset.key=id(c,p,k);inp.placeholder='Sin registrar';inp.addEventListener('change',()=>{datos[inp.dataset.key]=inp.value.trim();guardarLocal();render()});td.appendChild(inp);tr.appendChild(td);tbody.appendChild(tr)})})});$('contador').textContent=n+(n===1?' registro con número de serie':' registros con número de serie')}
-function guardarRegistro(){let v=serie.value.trim();if(!v){alert('Introduce o escanea un número de serie.');serie.focus();return}datos[id(cabina.value,posicion.value,componente.value)]=v;guardarLocal();render();serie.value='';serie.focus()}
+function avanzarAlSiguienteRegistro(){
+  const indiceComponente=componentes.indexOf(componente.value);
+  const info=cabinas[cabina.value];
+  if(indiceComponente < componentes.length-1){
+    componente.value=componentes[indiceComponente+1];
+  }else{
+    const indicePosicion=info.pos.indexOf(posicion.value);
+    if(indicePosicion < info.pos.length-1){
+      posicion.value=info.pos[indicePosicion+1];
+      componente.value=componentes[0];
+    }else if(cabina.value === '+02 AFE'){
+      cabina.value='+06 INVERTER';
+      llenarSelects();
+      posicion.value=cabinas[cabina.value].pos[0];
+      componente.value=componentes[0];
+    }else{
+      componente.value=componentes[0];
+      mostrarResultadoQR('Registro guardado. Se ha completado la última posición.',true);
+    }
+  }
+  guardarLocal();
+  serie.focus();
+}
+function guardarRegistro(){let v=serie.value.trim();if(!v){alert('Introduce o escanea un número de serie.');serie.focus();return}datos[id(cabina.value,posicion.value,componente.value)]=v;guardarLocal();render();serie.value='';avanzarAlSiguienteRegistro()}
 let qrScanner=null;
 let qrActivo=false;
 let qrProcesando=false;
@@ -75,7 +98,7 @@ async function abrirScanner(){
       serie.value=serieExtraida;
       await cerrarScanner();
       guardarRegistro();
-      mostrarResultadoQR('QR leído correctamente. Serie obtenida: '+serieExtraida,true);
+      mostrarResultadoQR('QR leído correctamente: '+serieExtraida+'. Siguiente: '+cabina.value+' / '+posicion.value+' / '+componente.value,true);
       qrProcesando=false;
     },()=>{});
     qrActivo=true;
