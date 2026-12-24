@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 2.1 - Excel válido con formato de plantilla - Excel funcional y cámara QR</p></header>
+<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 2.2 - Excel compatible con Microsoft Excel - Excel funcional y cámara QR</p></header>
 <main><section class="card" id="instalacion" style="display:none"><h2>Instalar aplicación</h2><p class="hint">Para crear un icono en la pantalla de inicio, pulsa el botón de instalación o usa Chrome: ⋮ → Añadir a pantalla de inicio.</p><div class="buttons"><button class="green" id="instalarBtn" type="button">Instalar aplicación</button></div></section>
 <section class="card"><h2>1. Datos editables del Drive</h2><div class="grid"><div><label for="modelo">Modelo / referencia</label><input id="modelo" value="MV9057 - K" autocomplete="off"></div><div><label for="snDrive">Número de serie / construcción</label><input id="snDrive" placeholder="Escanear o introducir número de serie" autocomplete="off"></div></div><div class="status" id="estado">Los datos se guardan automáticamente en este navegador.</div></section>
 <section class="card"><h2>2. Flujo de escaneo / registro</h2><div class="scan"><div class="grid"><div><label for="cabina">Cabina</label><select id="cabina"><option>+02 AFE</option><option>+06 INVERTER</option></select></div><div><label for="posicion">Posición</label><select id="posicion"></select></div><div><label for="componente">Componente</label><select id="componente"></select></div><div><label for="serie">Número de serie</label><input id="serie" placeholder="Escanear o introducir serie" autocomplete="off"></div></div><div class="buttons"><button class="green" id="guardar">Guardar / actualizar</button><button class="secondary" id="limpiar">Limpiar campo</button></div><p class="hint">La mayoría de lectores de códigos funcionan como un teclado: coloca el cursor en el campo y escanea. Pulsa Enter para guardar.</p></div></section>
@@ -90,6 +90,7 @@ async function generarExcel(){
   let sheet=await zip.file('xl/worksheets/sheet1.xml').async('string');
   let strings=await zip.file('xl/sharedStrings.xml').async('string');
   const nuevos=[];
+  let replacements=0;
   function sharedIndex(value){
     const texto=String(value??'');
     const si='<si><t'+(/^[ ]|[ ]$/.test(texto)?' xml:space="preserve"':'')+'>'+xmlEscape(texto)+'</t></si>';
@@ -104,6 +105,7 @@ async function generarExcel(){
     const old=sheet.match(re);if(!old)throw new Error('Falta la celda '+addr+' en la plantilla');
     const style=(old[0].match(/\bs="(\d+)"/i)||[])[1];
     const idx=sharedIndex(value);
+    replacements++;
     const repl='<c r="'+addr+'"'+(style?' s="'+style+'"':'')+' t="s"><v>'+idx+'</v></c>';
     sheet=sheet.replace(re,repl);
   }
@@ -113,8 +115,11 @@ async function generarExcel(){
   if(nuevos.length){
     const cierre=strings.lastIndexOf('</sst>');
     strings=strings.slice(0,cierre)+nuevos.join('')+strings.slice(cierre);
-    const count=(strings.match(/<si>/g)||[]).length;
-    strings=strings.replace(/count="\d+"/,'count="'+count+'"').replace(/uniqueCount="\d+"/,'uniqueCount="'+count+'"');
+    const originalCount=Number((strings.match(/<sst[^>]*\bcount="(\d+)"/i)||[])[1]||0);
+    const originalUnique=Number((strings.match(/<sst[^>]*\buniqueCount="(\d+)"/i)||[])[1]||0);
+    const count=originalCount+replacements;
+    const uniqueCount=originalUnique+nuevos.length;
+    strings=strings.replace(/count="\d+"/,'count="'+count+'"').replace(/uniqueCount="\d+"/,'uniqueCount="'+uniqueCount+'"');
   }
   zip.file('xl/worksheets/sheet1.xml',sheet);zip.file('xl/sharedStrings.xml',strings);
   const output=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
