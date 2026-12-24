@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 1.3 - Excel con formato de plantilla - Excel funcional y cámara QR</p></header>
+<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 1.4 - Excel limpio con datos registrados - Excel funcional y cámara QR</p></header>
 <main><section class="card" id="instalacion" style="display:none"><h2>Instalar aplicación</h2><p class="hint">Para crear un icono en la pantalla de inicio, pulsa el botón de instalación o usa Chrome: ⋮ → Añadir a pantalla de inicio.</p><div class="buttons"><button class="green" id="instalarBtn" type="button">Instalar aplicación</button></div></section>
 <section class="card"><h2>1. Datos editables del Drive</h2><div class="grid"><div><label for="modelo">Modelo / referencia</label><input id="modelo" value="MV9057 - K" autocomplete="off"></div><div><label for="snDrive">Número de serie / construcción</label><input id="snDrive" placeholder="Escanear o introducir número de serie" autocomplete="off"></div></div><div class="status" id="estado">Los datos se guardan automáticamente en este navegador.</div></section>
 <section class="card"><h2>2. Flujo de escaneo / registro</h2><div class="scan"><div class="grid"><div><label for="cabina">Cabina</label><select id="cabina"><option>+02 AFE</option><option>+06 INVERTER</option></select></div><div><label for="posicion">Posición</label><select id="posicion"></select></div><div><label for="componente">Componente</label><select id="componente"></select></div><div><label for="serie">Número de serie</label><input id="serie" placeholder="Escanear o introducir serie" autocomplete="off"></div></div><div class="buttons"><button class="green" id="guardar">Guardar / actualizar</button><button class="secondary" id="limpiar">Limpiar campo</button></div><p class="hint">La mayoría de lectores de códigos funcionan como un teclado: coloca el cursor en el campo y escanea. Pulsa Enter para guardar.</p></div></section>
@@ -94,7 +94,13 @@ async function generarExcel(){
       if(actual) xml=xml.replace(re,celda); else console.warn('Celda no encontrada en plantilla:',addr);
     }
     ponerCelda('C2',modelo.value.trim());ponerCelda('D2',snDrive.value.trim());
-    Object.keys(mapas).forEach(c=>{const info=cabinas[c],map=mapas[c];info.pos.forEach((pos,i)=>componentes.forEach(k=>ponerCelda(map.cols[i]+map.rows[k],datos[id(c,pos,k)]||'')))});
+    Object.keys(mapas).forEach(c=>{
+      const info=cabinas[c],map=mapas[c];
+      info.pos.forEach((pos,i)=>componentes.forEach(k=>{
+        const valor=datos[id(c,pos,k)]||'';
+        ponerCelda(map.cols[i]+map.rows[k],valor);
+      }));
+    });
     zip.file('xl/worksheets/sheet1.xml',xml);
     const salida=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const url=URL.createObjectURL(salida),a=document.createElement('a');a.href=url;a.download=nombreArchivo();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);setStatus('Excel generado conservando el formato de la plantilla: '+a.download,'ok');
