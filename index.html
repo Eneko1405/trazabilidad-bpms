@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 3.0 - Celdas Excel creadas correctamente - Excel funcional y cámara QR</p></header>
+<header><h1>Trazabilidad Retrofit_BPMs</h1><p>Rev. 3.1 - Excel corregido - Excel funcional y cámara QR</p></header>
 <main><section class="card" id="instalacion" style="display:none"><h2>Instalar aplicación</h2><p class="hint">Para crear un icono en la pantalla de inicio, pulsa el botón de instalación o usa Chrome: ⋮ → Añadir a pantalla de inicio.</p><div class="buttons"><button class="green" id="instalarBtn" type="button">Instalar aplicación</button></div></section>
 <section class="card"><h2>1. Datos editables del Drive</h2><div class="grid"><div><label for="modelo">Modelo / referencia</label><input id="modelo" value="MV9057 - K" autocomplete="off"></div><div><label for="snDrive">Número de serie / construcción</label><input id="snDrive" placeholder="Escanear o introducir número de serie" autocomplete="off"></div></div><div class="status" id="estado">Los datos se guardan automáticamente en este navegador.</div></section>
 <section class="card"><h2>2. Flujo de escaneo / registro</h2><div class="scan"><div class="grid"><div><label for="cabina">Cabina</label><select id="cabina"><option>+02 AFE</option><option>+06 INVERTER</option></select></div><div><label for="posicion">Posición</label><select id="posicion"></select></div><div><label for="componente">Componente</label><select id="componente"></select></div><div><label for="serie">Número de serie</label><input id="serie" placeholder="Escanear o introducir serie" autocomplete="off"></div></div><div class="buttons"><button class="green" id="guardar">Guardar / actualizar</button><button class="secondary" id="limpiar">Limpiar campo</button></div><p class="hint">La mayoría de lectores de códigos funcionan como un teclado: coloca el cursor en el campo y escanea. Pulsa Enter para guardar.</p></div></section>
@@ -85,25 +85,22 @@ function nombreArchivo(){let m=modelo.value.trim().replace(/[\\/:*?"<>|]/g,'').r
 async function generarExcel(){
  if(typeof JSZip==='undefined'){alert('No se ha cargado el módulo Excel. Recarga con Internet.');return}
  try{
-  const bin=atob(PLANTILLA_BASE64),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));const zip=await JSZip.loadAsync(bytes);const f=zip.file('xl/worksheets/sheet1.xml');if(!f)throw new Error('No existe sheet1.xml');
-  let sheet=await f.async('string');
+  const bin=atob(PLANTILLA_BASE64),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));const zip=await JSZip.loadAsync(bytes);const file=zip.file('xl/worksheets/sheet1.xml');if(!file)throw new Error('No existe sheet1.xml');
+  let sheet=await file.async('string');
   const maps={'+02 AFE':{cols:['C','D','E','F','G','H','I'],rows:{'BPM SERIAL NUMBER':8,'DRIVER 1':9,'DRIVER 2':10,'DRIVER 3':11,'DRIVER 4':12,'TVS IGBTs 1':13,'DIODES TVS':14,'TVS IGBTs 2':15,'Clamp IGBTs 1':16,'Clamp DIODES':17,'Clamp IGBTs 2':18}},'+06 INVERTER':{cols:['C','D','E','F','G','H'],rows:{'BPM SERIAL NUMBER':23,'DRIVER 1':24,'DRIVER 2':25,'DRIVER 3':26,'DRIVER 4':27,'TVS IGBTs 1':28,'DIODES TVS':29,'TVS IGBTs 2':30,'Clamp IGBTs 1':31,'Clamp DIODES':32,'Clamp IGBTs 2':33}}};
-  function esc(a){return a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
-  function findCell(addr){const re=new RegExp('<c\\b[^>]*\\br="'+esc(addr)+'"\\b[^>]*(?:\\/>|>[\\s\\S]*?<\\/c>)','i');const m=sheet.match(re);return {re,m}}
-  function rowBounds(row){const re=new RegExp('<row\\b[^>]*\\br="'+row+'"[^>]*>[\\s\\S]*?<\\/row>','i');const m=sheet.match(re);return {re,m}}
   function put(addr,value){
-   let q=findCell(addr),style='';
-   if(q.m)style=(q.m[0].match(/\bs="(\d+)"/i)||[])[1]||'';
-   const cell='<c r="'+addr+'"'+(style?' s="'+style+'"':'')+' t="inlineStr"><is><t>'+xmlEscape(value)+'</t></is></c>';
-   if(q.m){sheet=sheet.replace(q.re,cell);return}
-   const row=(addr.match(/\d+$/)||[])[0];if(!row)throw new Error('Dirección inválida '+addr);
-   const rb=rowBounds(row);if(!rb.m)throw new Error('No existe la fila '+row+' en la plantilla');
-   const body=rb.m[0], close='</row>';let pos=body.lastIndexOf(close);let insert=body.slice(0,pos)+cell+body.slice(pos);sheet=sheet.replace(rb.re,insert);
+    const safe=addr.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    /* Important: the whitespace after the cell address is intentional. */
+    const re=new RegExp('<c\\b(?=[^>]*\\br="'+safe+'"\\s)[^>]*(?:\\/>|>[\\s\\S]*?<\\/c>)','i');
+    const old=sheet.match(re);if(!old)throw new Error('No existe la celda '+addr+' en 02_Plantilla.xlsx');
+    const style=(old[0].match(/\bs="(\d+)"/i)||[])[1]||'';
+    const replacement='<c r="'+addr+'"'+(style?' s="'+style+'"':'')+' t="inlineStr"><is><t>'+xmlEscape(value)+'</t></is></c>';
+    sheet=sheet.replace(re,replacement);
   }
   put('C2',modelo.value.trim());put('D2',snDrive.value.trim());
   Object.keys(maps).forEach(c=>{const m=maps[c],info=cabinas[c];info.pos.forEach((pos,i)=>componentes.forEach(k=>put(m.cols[i]+m.rows[k],datos[id(c,pos,k)]||'')))});
   zip.file('xl/worksheets/sheet1.xml',sheet);
-  const out=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(out),a=document.createElement('a');a.href=url;a.download=nombreArchivo();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);setStatus('Excel generado correctamente con Rev.3.0: '+a.download,'ok');
+  const out=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(out),a=document.createElement('a');a.href=url;a.download=nombreArchivo();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);setStatus('Excel generado correctamente con Rev.3.1: '+a.download,'ok');
  }catch(e){console.error(e);alert('No se pudo generar el Excel: '+e.message)}
 }
 
